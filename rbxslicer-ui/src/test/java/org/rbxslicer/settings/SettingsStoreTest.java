@@ -51,6 +51,31 @@ class SettingsStoreTest
 	}
 
 	@Test
+	void darkTrayIcon_isOffUntilChosen_andSurvivesARestart()
+	{
+		assertThat(new SettingsStore(node).isDarkTrayIcon()).isFalse();
+
+		new SettingsStore(node).setDarkTrayIcon(true);
+
+		assertThat(new SettingsStore(node).isDarkTrayIcon()).isTrue();
+	}
+
+	@Test
+	void darkTrayIcon_tellsListenersOnlyWhenItChanges()
+	{
+		SettingsStore store = new SettingsStore(node);
+		java.util.List<Boolean> seen = new java.util.ArrayList<>();
+		store.addDarkTrayIconListener(seen::add);
+
+		store.setDarkTrayIcon(false); // already false
+		store.setDarkTrayIcon(true);
+		store.setDarkTrayIcon(true); // already true
+		store.setDarkTrayIcon(false);
+
+		assertThat(seen).containsExactly(true, false);
+	}
+
+	@Test
 	void theme_ignoresAStoredValueItDoesNotRecognise()
 	{
 		node.put("theme", "sepia");

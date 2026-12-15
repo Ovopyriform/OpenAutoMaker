@@ -176,6 +176,8 @@ public class App
 	{
 		System.setProperty("apple.laf.useScreenMenuBar", "true");
 		System.setProperty("apple.awt.application.name", "rbxslicer");
+		// Lets macOS tint the black tray glyph for a dark menu bar.
+		System.setProperty("apple.awt.enableTemplateImages", "true");
 
 		UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
 

@@ -441,6 +441,11 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 	 * and a screen menu bar; on {@code "windows"}/{@code "linux"} the shell draws the title bar strip
 	 * and its menus.
 	 */
+	private static boolean isMac()
+	{
+		return "mac".equals(platformName());
+	}
+
 	private static String platformName()
 	{
 		String osName = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
@@ -1953,24 +1958,41 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 		callback.success(appearancePreferencesJson().toString());
 	}
 
-	/** Sets appearance preferences. See {@link BridgeContract#CMD_SET_APPEARANCE_PREFERENCE}. */
+	/**
+	 * Sets appearance preferences. See {@link BridgeContract#CMD_SET_APPEARANCE_PREFERENCE}. Every
+	 * value present is checked before any is written, so a refusal changes nothing.
+	 */
 	public void handleSetAppearancePreference(JsonNode msg, CefQueryCallback callback)
 	{
 		JsonNode theme = msg.path("theme");
-		if (!theme.isTextual())
+		JsonNode darkTrayIcon = msg.path("darkTrayIcon");
+		if (theme.isMissingNode() && darkTrayIcon.isMissingNode())
 		{
-			callback.failure(400, "'theme' must be a string");
+			callback.failure(400, "Nothing to set: give 'theme' and/or 'darkTrayIcon'");
 			return;
 		}
-		try
+		if (!theme.isMissingNode() && !(theme.isTextual() && SettingsStore.isTheme(theme.asText())))
 		{
+			callback.failure(400, "'theme' must be one of system, light, dark");
+			return;
+		}
+		if (!darkTrayIcon.isMissingNode())
+		{
+			if (!darkTrayIcon.isBoolean())
+			{
+				callback.failure(400, "'darkTrayIcon' must be a boolean");
+				return;
+			}
+			if (isMac())
+			{
+				callback.failure(400, "'darkTrayIcon' does not apply on macOS");
+				return;
+			}
+		}
+		if (!theme.isMissingNode())
 			settingsStore.setTheme(theme.asText());
-		}
-		catch (IllegalArgumentException e)
-		{
-			callback.failure(400, e.getMessage());
-			return;
-		}
+		if (!darkTrayIcon.isMissingNode())
+			settingsStore.setDarkTrayIcon(darkTrayIcon.asBoolean());
 		callback.success(appearancePreferencesJson().toString());
 	}
 
@@ -2062,7 +2084,13 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 
 	private ObjectNode appearancePreferencesJson()
 	{
-		return MAPPER.createObjectNode().put("theme", settingsStore.getTheme());
+		ObjectNode json = MAPPER.createObjectNode().put("theme", settingsStore.getTheme());
+		// macOS tints the tray icon itself, so there is no choice to make there: null hides the row.
+		if (isMac())
+			json.putNull("darkTrayIcon");
+		else
+			json.put("darkTrayIcon", settingsStore.isDarkTrayIcon());
+		return json;
 	}
 
 	/**

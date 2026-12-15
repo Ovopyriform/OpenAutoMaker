@@ -387,11 +387,14 @@ class SettingsMode extends LitElement {
   async _loadAppearance() {
     try {
       const prefs = await bridge.getAppearancePreferences();
-      this._appearance = { theme: THEMES.some((t) => t.value === prefs.theme) ? prefs.theme : 'system' };
+      this._appearance = {
+        theme: THEMES.some((t) => t.value === prefs.theme) ? prefs.theme : 'system',
+        darkTrayIcon: prefs.darkTrayIcon ?? null,
+      };
     } catch (err) {
       console.error('getAppearancePreferences failed:', err);
       // Dev mode (Vite server, no live Java) — show the default rather than an error.
-      if (window.location.hostname === 'localhost') this._appearance = { theme: 'system' };
+      if (window.location.hostname === 'localhost') this._appearance = { theme: 'system', darkTrayIcon: null };
       else this._appearanceError = err.message;
     }
   }
@@ -425,11 +428,24 @@ class SettingsMode extends LitElement {
   async #onTheme(theme) {
     this._appearanceError = '';
     try {
-      this._appearance = await bridge.setAppearancePreference(theme);
+      this._appearance = await bridge.setAppearancePreference({ theme });
       applyTheme(this._appearance.theme);
     } catch (err) {
       console.error('setAppearancePreference failed:', err);
       this._appearanceError = err.message;
+    }
+  }
+
+  /** @param {boolean} dark
+   *  Nothing flips locally: the toggle shows only what Java stored, so a refusal leaves it where it was. */
+  async #onDarkTrayIcon(dark) {
+    this._appearanceError = '';
+    try {
+      this._appearance = await bridge.setAppearancePreference({ darkTrayIcon: dark });
+    } catch (err) {
+      console.error('setAppearancePreference failed:', err);
+      this._appearanceError = err.message;
+      this.requestUpdate(); // the toggle reverts to the stored value
     }
   }
 
@@ -598,6 +614,13 @@ class SettingsMode extends LitElement {
             </div>
             <span class="note">Match system follows your computer's light or dark setting.</span>
           </settings-row>
+          ${a.darkTrayIcon !== null ? html`
+            <settings-row label="Use dark tray icon">
+              <rbx-toggle class="in-column" ?checked=${a.darkTrayIcon} label="Use dark tray icon"
+                @toggle-change=${(e) => this.#onDarkTrayIcon(e.detail.checked)}></rbx-toggle>
+              <span class="note">For a light taskbar or panel. The icon is white by default.</span>
+            </settings-row>
+          ` : ''}
         </settings-section>
       ` : ''}
     `;

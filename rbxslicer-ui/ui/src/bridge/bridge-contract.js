@@ -14,7 +14,7 @@
  *
  * @type {number}
  */
-export const BRIDGE_VERSION = 66;
+export const BRIDGE_VERSION = 67;
 
 // ── Command names — keep in sync with BridgeContract.java ─────────────────
 
@@ -1070,15 +1070,18 @@ export const CMD_SET_ARRANGE_PREFERENCE = 'setArrangePreference';
 /**
  * Reads the Settings > Appearance page's preferences. Payload `{}`. Responds
  * {@link AppearancePreferences}. The handshake response carries the same `theme`, so the page can
- * apply it before anything renders.
+ * apply it before anything renders. `darkTrayIcon` is `null` on macOS, where the OS tints the tray
+ * icon and there is no choice, so the page hides that row.
  *
  * @type {string}
  */
 export const CMD_GET_APPEARANCE_PREFERENCES = 'getAppearancePreferences';
 
 /**
- * Sets appearance preferences. Payload `{ theme }`, one of `system|light|dark`; anything else fails
- * with 400. Responds with the refreshed {@link AppearancePreferences}.
+ * Sets appearance preferences. Payload: any of `{ theme?, darkTrayIcon? }`, at least one present;
+ * `theme` is one of `system|light|dark`, `darkTrayIcon` a boolean (400 on macOS). Every value is
+ * checked before any is written; anything else fails with 400. Responds with the refreshed
+ * {@link AppearancePreferences}.
  *
  * @type {string}
  */
@@ -1159,6 +1162,8 @@ export const CMD_MARK_NOTIFICATIONS_SEEN = 'markNotificationsSeen';
 /**
  * @typedef {Object} AppearancePreferences
  * @property {'system'|'light'|'dark'} theme — `system` follows the OS light/dark setting (default)
+ * @property {?boolean} darkTrayIcon — Windows/Linux: draw the tray icon as black line art (for a
+ *   light taskbar) instead of the white default. `null` on macOS, where there is no such choice
  */
 
 /**

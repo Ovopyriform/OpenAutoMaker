@@ -19,7 +19,7 @@ public final class BridgeContract
 	 * Bridge protocol version. Increment whenever command names or payload
 	 * shapes change in a backwards-incompatible way (Rule B-7).
 	 */
-	public static final int VERSION = 66;
+	public static final int VERSION = 67;
 
 	// -------------------------------------------------------------------------
 	// Command names — keep in sync with bridge-contract.js
@@ -940,15 +940,21 @@ public final class BridgeContract
 
 	/**
 	 * Reads the Settings &gt; Appearance page's preferences. Payload {@code {}}. Responds
-	 * {@code { theme }}: {@code system} (follow the OS light/dark setting, the default),
-	 * {@code light} or {@code dark}. The handshake response carries the same {@code theme} so the page
-	 * can apply it before anything renders.
+	 * {@code { theme, darkTrayIcon }}: {@code theme} is {@code system} (follow the OS light/dark
+	 * setting, the default), {@code light} or {@code dark}; {@code darkTrayIcon} is whether the
+	 * Windows/Linux tray icon is black line art rather than the white default, and {@code null} on
+	 * macOS, where the OS tints the icon and there is no choice (the page hides the row). The
+	 * handshake response carries the same {@code theme} so the page can apply it before anything
+	 * renders.
 	 */
 	public static final String CMD_GET_APPEARANCE_PREFERENCES = "getAppearancePreferences";
 
 	/**
-	 * Sets appearance preferences. Payload: {@code { theme }}, one of {@code system|light|dark}; anything
-	 * else fails with 400. Responds with the refreshed {@link #CMD_GET_APPEARANCE_PREFERENCES} shape.
+	 * Sets appearance preferences. Payload: any of {@code { theme?, darkTrayIcon? }}, at least one
+	 * present; {@code theme} is one of {@code system|light|dark}, {@code darkTrayIcon} a boolean
+	 * (400 on macOS). Every value is checked before any is written; anything else fails with 400.
+	 * The tray icon redraws at once. Responds with the refreshed
+	 * {@link #CMD_GET_APPEARANCE_PREFERENCES} shape.
 	 */
 	public static final String CMD_SET_APPEARANCE_PREFERENCE = "setAppearancePreference";
 

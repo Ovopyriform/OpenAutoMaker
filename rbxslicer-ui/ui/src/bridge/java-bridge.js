@@ -833,10 +833,11 @@ export const bridge = {
   getAppearancePreferences: () => call(CMD_GET_APPEARANCE_PREFERENCES, {}),
 
   /**
-   * @param {import('./bridge-contract.js').AppearancePreferences['theme']} theme
+   * Sets one or more appearance preferences, all or nothing.
+   * @param {Partial<import('./bridge-contract.js').AppearancePreferences>} changes
    * @returns {Promise<import('./bridge-contract.js').AppearancePreferences>}
    */
-  setAppearancePreference: (theme) => call(CMD_SET_APPEARANCE_PREFERENCE, { theme }),
+  setAppearancePreference: (changes) => call(CMD_SET_APPEARANCE_PREFERENCE, changes),
 
   /** @returns {Promise<import('./bridge-contract.js').NotificationPreferences>} */
   getNotificationPreferences: () => call(CMD_GET_NOTIFICATION_PREFERENCES, {}),

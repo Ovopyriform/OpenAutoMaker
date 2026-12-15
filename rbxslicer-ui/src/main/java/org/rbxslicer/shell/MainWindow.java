@@ -160,7 +160,11 @@ public class MainWindow
 
 		installDesktopHandlers();
 
-		this.trayManager = new TrayManager(frame);
+		// macOS tints the icon itself, so it is always drawn black there; elsewhere it is white
+		// unless the user chose dark line art (Settings > Appearance), which applies at once.
+		this.trayManager = new TrayManager(frame, mac || settingsStore.isDarkTrayIcon());
+		if (!mac)
+			settingsStore.addDarkTrayIconListener(trayManager::setDark);
 		trayManager.install();
 		notificationCoordinator.setNativeSink(trayManager);
 

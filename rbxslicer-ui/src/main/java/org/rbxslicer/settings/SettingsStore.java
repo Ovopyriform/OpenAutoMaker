@@ -1,5 +1,8 @@
 package org.rbxslicer.settings;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import java.util.regex.Pattern;
@@ -33,6 +36,7 @@ public class SettingsStore
 	private static final String KEY_SCHEMA = "schema";
 	private static final String KEY_THEME = "theme";
 	private static final String KEY_LOCALE = "locale";
+	private static final String KEY_DARK_TRAY_ICON = "darkTrayIcon";
 	private static final String KEY_WINDOW_BACKGROUND = "windowBackground";
 	private static final String KEY_CHROME_PALETTE = "chromePalette";
 	//TODO: Check if this is still needed, or if we can just use the printer identity and active printerdirectly
@@ -48,6 +52,7 @@ public class SettingsStore
 	private static final Pattern COLOUR = Pattern.compile("#[0-9a-fA-F]{6}");
 
 	private final Preferences prefs;
+	private final List<Consumer<Boolean>> darkTrayIconListeners = new CopyOnWriteArrayList<>();
 
 	@Inject
 	public SettingsStore()
@@ -88,9 +93,39 @@ public class SettingsStore
 		flush();
 	}
 
-	private static boolean isTheme(String theme)
+	/** @return whether {@code theme} is one of {@link #THEME_SYSTEM}, {@link #THEME_LIGHT}, {@link #THEME_DARK} */
+	public static boolean isTheme(String theme)
 	{
 		return THEME_SYSTEM.equals(theme) || THEME_LIGHT.equals(theme) || THEME_DARK.equals(theme);
+	}
+
+	/**
+	 * @return whether the user wants the tray icon drawn as black line art on Windows/Linux (for a
+	 *         light taskbar or panel) rather than the white default. Not consulted on macOS, where
+	 *         the OS tints the icon.
+	 */
+	public boolean isDarkTrayIcon()
+	{
+		return prefs.getBoolean(KEY_DARK_TRAY_ICON, false);
+	}
+
+	/**
+	 * Persists the tray icon colour choice and, if it changed, tells the listeners added with
+	 * {@link #addDarkTrayIconListener(Consumer)}.
+	 */
+	public void setDarkTrayIcon(boolean dark)
+	{
+		boolean changed = dark != isDarkTrayIcon();
+		prefs.putBoolean(KEY_DARK_TRAY_ICON, dark);
+		flush();
+		if (changed)
+			darkTrayIconListeners.forEach(l -> l.accept(dark));
+	}
+
+	/** Registers a listener told the new value whenever {@link #setDarkTrayIcon(boolean)} changes it. */
+	public void addDarkTrayIconListener(Consumer<Boolean> listener)
+	{
+		darkTrayIconListeners.add(listener);
 	}
 
 	/**

@@ -17,7 +17,7 @@ let refusal;
 beforeEach(() => {
   calls = [];
   refusal = null;
-  appearance = { theme: 'system' };
+  appearance = { theme: 'system', darkTrayIcon: null };
   applyTheme('light');
   window.javaCall = ({ request, onSuccess, onFailure }) => {
     const msg = JSON.parse(request);
@@ -26,7 +26,8 @@ beforeEach(() => {
     else if (msg.command === 'getAppearancePreferences') onSuccess(JSON.stringify(appearance));
     else if (msg.command === 'setAppearancePreference') {
       if (refusal) { onFailure(400, refusal); return; }
-      appearance.theme = msg.theme;
+      if ('theme' in msg) appearance.theme = msg.theme;
+      if ('darkTrayIcon' in msg) appearance.darkTrayIcon = msg.darkTrayIcon;
       onSuccess(JSON.stringify(appearance));
     } else onSuccess('{}');
   };
@@ -46,6 +47,7 @@ async function openAppearance() {
 }
 
 const control = (el) => el.shadowRoot.querySelector('rbx-segmented-control');
+const trayToggle = (el) => el.shadowRoot.querySelector('rbx-toggle[label="Use dark tray icon"]');
 
 describe('Settings > Appearance', () => {
   it('is a page in the sidebar', async () => {
@@ -96,5 +98,44 @@ describe('Settings > Appearance', () => {
     expect(control(el).value).to.equal('system');
     expect(document.body.classList.contains('dark')).to.be.false;
     expect(el.shadowRoot.querySelector('.state.error').textContent).to.contain('must be one of');
+  });
+
+  describe('Use dark tray icon', () => {
+    it('is not offered where Java reports no choice (macOS)', async () => {
+      appearance.darkTrayIcon = null;
+      const el = await openAppearance();
+      expect(trayToggle(el)).to.equal(null);
+    });
+
+    it('shows the stored choice on Windows/Linux, off by default', async () => {
+      appearance.darkTrayIcon = false;
+      let el = await openAppearance();
+      expect(trayToggle(el).checked).to.be.false;
+      appearance.darkTrayIcon = true;
+      el = await openAppearance();
+      expect(trayToggle(el).checked).to.be.true;
+    });
+
+    it('writes only the tray choice, and shows what Java stored', async () => {
+      appearance.darkTrayIcon = false;
+      const el = await openAppearance();
+      trayToggle(el).dispatchEvent(new CustomEvent('toggle-change', { detail: { checked: true } }));
+      await aTimeout(20);
+      await el.updateComplete;
+      expect(writes()).to.deep.equal([{ command: 'setAppearancePreference', darkTrayIcon: true }]);
+      expect(trayToggle(el).checked).to.be.true;
+      expect(control(el).value).to.equal('system');
+    });
+
+    it('a refusal leaves the toggle where it was, and says why', async () => {
+      appearance.darkTrayIcon = false;
+      refusal = "'darkTrayIcon' must be a boolean";
+      const el = await openAppearance();
+      trayToggle(el).dispatchEvent(new CustomEvent('toggle-change', { detail: { checked: true } }));
+      await aTimeout(20);
+      await el.updateComplete;
+      expect(trayToggle(el).checked).to.be.false;
+      expect(el.shadowRoot.querySelector('.state.error').textContent).to.contain('must be a boolean');
+    });
   });
 });
