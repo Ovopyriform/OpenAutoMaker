@@ -10,6 +10,7 @@
  * asynchronously; never block either thread waiting for the other.
  */
 
+import { beginNativeDialog, endNativeDialog } from '../state/native-dialog.js';
 import {
   BRIDGE_VERSION,
   CMD_HANDSHAKE,
@@ -134,6 +135,24 @@ function call(command, payload = {}) {
       onFailure: (_code, message) => reject(new Error(message)),
     });
   });
+}
+
+/**
+ * {@link call} for a command that pops a native file dialog: the page is greyed from now until Java
+ * reports the dialog closed (`PUSH_NATIVE_DIALOG_CLOSED`), or this command settles — whichever comes
+ * first, which is what un-greys it when the command is refused before any dialog is shown.
+ *
+ * @param {string} command
+ * @param {Object} [payload]
+ * @returns {Promise<any>}
+ */
+async function dialogCall(command, payload = {}) {
+  const token = beginNativeDialog();
+  try {
+    return await call(command, payload);
+  } finally {
+    endNativeDialog(token);
+  }
 }
 
 /**
@@ -364,7 +383,7 @@ export const bridge = {
    * @returns {Promise<import('./bridge-contract.js').ModelLibraryState & {libraryId: string}>} the
    *   refreshed state, plus the id of the library just opened (for sidebar selection)
    */
-  openLibrary: (path) => call(CMD_OPEN_LIBRARY, path ? { path } : {}),
+  openLibrary: (path) => (path ? call(CMD_OPEN_LIBRARY, { path }) : dialogCall(CMD_OPEN_LIBRARY)),
 
   /**
    * Opens a native SAVE-mode file chooser and, on a name, creates a new empty user library there.
@@ -374,7 +393,7 @@ export const bridge = {
    * @returns {Promise<import('./bridge-contract.js').ModelLibraryState & {libraryId: string}>} the
    *   refreshed state, plus the id of the library just created (for sidebar selection)
    */
-  createLibrary: () => call(CMD_CREATE_LIBRARY),
+  createLibrary: () => dialogCall(CMD_CREATE_LIBRARY),
 
   /**
    * Opens a native file chooser restricted to `.stl`/`.obj`/`.step`/`.stp` files and, on a selection, imports it
@@ -384,7 +403,7 @@ export const bridge = {
    * @param {string} libraryId
    * @returns {Promise<import('./bridge-contract.js').ModelLibraryState>} the refreshed state
    */
-  addModel: (libraryId) => call(CMD_ADD_MODEL, { libraryId }),
+  addModel: (libraryId) => dialogCall(CMD_ADD_MODEL, { libraryId }),
 
   /**
    * Saves a generated PNG snapshot as one model's library thumbnail. Fails with a conflict if the
@@ -518,7 +537,7 @@ export const bridge = {
    *
    * @returns {Promise<void>}
    */
-  createProject: () => call(CMD_CREATE_PROJECT),
+  createProject: () => dialogCall(CMD_CREATE_PROJECT),
 
   /**
    * Opens a native file chooser restricted to `.rbxproj` files and, on a selection, registers it
@@ -533,8 +552,10 @@ export const bridge = {
    * @param {{kind: 'current'|'printer'|'virtual', identity?: string}} [target]
    * @returns {Promise<{printerChoice?: import('./bridge-contract.js').PrinterChoice}>}
    */
-  openProject: (path, target) =>
-    call(CMD_OPEN_PROJECT, { ...(path ? { path } : {}), ...(target ? { target } : {}) }),
+  openProject: (path, target) => {
+    const payload = { ...(path ? { path } : {}), ...(target ? { target } : {}) };
+    return path ? call(CMD_OPEN_PROJECT, payload) : dialogCall(CMD_OPEN_PROJECT, payload);
+  },
 
   /**
    * Makes one of the active printer's open (registered) projects its active (loaded) one,
@@ -552,7 +573,7 @@ export const bridge = {
    * {@link CMD_SET_PRINT_SETTINGS}. One call may carry several keys and is all-or-nothing.
    */
   setPrintSettings: (overrides) => call(CMD_SET_PRINT_SETTINGS, { overrides }),
-  addProjectModelFromFile: () => call(CMD_ADD_PROJECT_MODEL_FROM_FILE),
+  addProjectModelFromFile: () => dialogCall(CMD_ADD_PROJECT_MODEL_FROM_FILE),
   /**
    * Assigns the active project's top-level model `index` to extruder 0/1 — or, with a `path` (the
    * part indices to follow below the group, one per level), one node of the group at `index`.
@@ -613,7 +634,7 @@ export const bridge = {
    *
    * @param {string} [projectId] a `ProjectSummary#id`
    */
-  exportGcode: (projectId) => call(CMD_EXPORT_GCODE, projectId == null ? {} : { projectId }),
+  exportGcode: (projectId) => dialogCall(CMD_EXPORT_GCODE, projectId == null ? {} : { projectId }),
   /** Pauses the active printer's print — see {@link CMD_PAUSE_PRINT}. */
   pausePrint: () => call(CMD_PAUSE_PRINT, {}),
   /** Resumes the active printer's paused print — see {@link CMD_RESUME_PRINT}. */

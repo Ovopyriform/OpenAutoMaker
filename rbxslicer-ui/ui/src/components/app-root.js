@@ -13,6 +13,7 @@ import './app-shell.js';
 import './material-notice-dialog.js';
 import './file-notice-dialog.js';
 import { applyTheme, watchChromeColour } from '../state/theme.js';
+import { isNativeDialogOpen, nativeDialogDismissed, onNativeDialogChange } from '../state/native-dialog.js';
 
 /**
  * Root application component.
@@ -97,6 +98,16 @@ class AppRoot extends LitElement {
       user-select: none;
     }
 
+    /* Over everything while a native file dialog is open, in the same tokens as every modal's scrim,
+       so the app stays greyed from the in-app chooser until the OS dialog is dismissed. */
+    .native-dialog-scrim {
+      position: fixed;
+      inset: 0;
+      background: var(--scrim);
+      backdrop-filter: var(--scrim-blur);
+      z-index: 1000;
+    }
+
     .fatal-error {
       display: flex;
       flex-direction: column;
@@ -165,7 +176,11 @@ class AppRoot extends LitElement {
         this._openQueue.push(...paths);
         this._drainOpenFiles();
       },
+      onNativeDialogClosed: () => {
+        nativeDialogDismissed();
+      },
     };
+    this._stopNativeDialogWatch = onNativeDialogChange(() => this.requestUpdate());
 
     // Apply locale from query param if Java passed one (Rule I-1 / I-4)
     const params = new URLSearchParams(window.location.search);
@@ -185,6 +200,7 @@ class AppRoot extends LitElement {
   disconnectedCallback() {
     window.removeEventListener('keydown', this._onAcceleratorKeyDown, true);
     this._stopChromeWatch?.();
+    this._stopNativeDialogWatch?.();
     super.disconnectedCallback();
   }
 
@@ -231,6 +247,7 @@ class AppRoot extends LitElement {
         .notice=${this._fileNotices[0] || null}
         @close=${() => { this._fileNotices = this._fileNotices.slice(1); }}
       ></file-notice-dialog>
+      ${isNativeDialogOpen() ? html`<div class="native-dialog-scrim" aria-hidden="true"></div>` : ''}
     `;
   }
 

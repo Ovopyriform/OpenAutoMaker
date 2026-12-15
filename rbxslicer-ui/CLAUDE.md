@@ -190,6 +190,21 @@ again, never the preview. Nothing yet
 re-tessellates from the original, and "add project model to library" still exports STL. The tests
 fake the helper with `FakeStep2MeshMain`.
 
+## Native file dialogs grey the app
+
+Bridge v66. Every command that pops an OS file dialog (`CMD_CREATE_PROJECT`, `CMD_OPEN_PROJECT`,
+`CMD_CREATE_LIBRARY`, `CMD_OPEN_LIBRARY`, `CMD_ADD_MODEL`, `CMD_ADD_PROJECT_MODEL_FROM_FILE`,
+`CMD_EXPORT_GCODE`) keeps the whole app greyed until the dialog is dismissed — an in-app chooser
+("Add project") closes on Continue, and without this the OS dialog opened over an app that no longer
+looked modal. `java-bridge.js#dialogCall` marks `state/native-dialog.js` open the moment the command is
+sent (same render pass the chooser closes in, so no un-greyed flash); `app-root.js` draws
+`.native-dialog-scrim` (the modals' own `--scrim` tokens) over everything while it is open. It clears
+on `PUSH_NATIVE_DIALOG_CLOSED` (`AppBridge#showNativeDialog` pushes it from a `finally` around every
+`FileDialog#setVisible`), **not** when the command settles — an import runs after the dialog has
+closed — with the settle as a fallback for a command refused before any dialog (a stale-slice export).
+An open by `path` (the OS asked the app to open a file) shows no dialog and does not grey. The Swing
+title strip off macOS is not covered, as with the existing modals.
+
 ## Files the OS asks the app to open
 
 Bridge v53. The `rbxslicer` packaging module associates `.rbxproj`, `.rbxmlib`, `.rbxmaterial`,

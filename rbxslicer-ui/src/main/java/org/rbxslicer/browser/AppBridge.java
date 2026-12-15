@@ -1156,7 +1156,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "Open library", FileDialog.LOAD);
 			dialog.setFilenameFilter((dir, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(".rbxmlib"));
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -1235,7 +1235,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 	{
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "New library", FileDialog.SAVE);
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -1281,7 +1281,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "Add model", FileDialog.LOAD);
 			dialog.setFilenameFilter((dir, name) -> isImportableModel(name));
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -1337,7 +1337,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "Add model", FileDialog.LOAD);
 			dialog.setFilenameFilter((dir, name) -> isImportableModel(name));
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -2339,7 +2339,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 				FileDialog dialog = new FileDialog(ownerFrame, "Export G-code", FileDialog.SAVE);
 				dialog.setDirectory(target.directory().toString());
 				dialog.setFile(target.projectName() + GCODE_EXTENSION);
-				dialog.setVisible(true);
+				showNativeDialog(dialog);
 				String fileName = dialog.getFile();
 				if (fileName == null)
 				{
@@ -2444,7 +2444,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 	{
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "New project", FileDialog.SAVE);
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -2503,7 +2503,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 		SwingUtilities.invokeLater(() -> {
 			FileDialog dialog = new FileDialog(ownerFrame, "Open project", FileDialog.LOAD);
 			dialog.setFilenameFilter((dir, name) -> name.toLowerCase(java.util.Locale.ROOT).endsWith(RbxprojFile.EXTENSION));
-			dialog.setVisible(true);
+			showNativeDialog(dialog);
 			String fileName = dialog.getFile();
 			if (fileName == null)
 			{
@@ -2846,6 +2846,23 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 				failFromException(callback, opLabel, e);
 			}
 		});
+	}
+
+	/**
+	 * Shows a native file dialog (blocking) and, once it is dismissed, tells the page — which has
+	 * kept itself greyed out since it issued the command — that it may stop. Runs on the EDT.
+	 * See {@link BridgeContract#PUSH_NATIVE_DIALOG_CLOSED}.
+	 */
+	private void showNativeDialog(FileDialog dialog)
+	{
+		try
+		{
+			dialog.setVisible(true);
+		}
+		finally
+		{
+			browserPanel.pushNativeDialogClosed();
+		}
 	}
 
 	/** Waits for work handed to another thread, rethrowing its own exception so failures map as usual. */

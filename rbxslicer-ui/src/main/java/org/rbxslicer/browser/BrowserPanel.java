@@ -335,6 +335,15 @@ public class BrowserPanel extends JPanel
 	}
 
 	/**
+	 * Tells the page a native file dialog has closed, so it can stop greying itself out (see
+	 * {@link BridgeContract#PUSH_NATIVE_DIALOG_CLOSED}). Safe to call from any thread.
+	 */
+	void pushNativeDialogClosed()
+	{
+		browser.executeJavaScript(BridgeContract.PUSH_NATIVE_DIALOG_CLOSED + "()", browser.getURL(), 0);
+	}
+
+	/**
 	 * Replaces the clickable parts of the page that sit in the custom title bar strip. A no-op off JBR.
 	 * Safe to call from any thread.
 	 */

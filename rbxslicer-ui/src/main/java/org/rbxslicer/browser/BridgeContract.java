@@ -19,7 +19,7 @@ public final class BridgeContract
 	 * Bridge protocol version. Increment whenever command names or payload
 	 * shapes change in a backwards-incompatible way (Rule B-7).
 	 */
-	public static final int VERSION = 65;
+	public static final int VERSION = 66;
 
 	// -------------------------------------------------------------------------
 	// Command names — keep in sync with bridge-contract.js
@@ -1019,6 +1019,17 @@ public final class BridgeContract
 	 * reported to the user instead.
 	 */
 	public static final String PUSH_OPEN_FILES = "window.__appBridge.onOpenFiles";
+
+	/**
+	 * JS receiver called, with no arguments, each time a native file dialog the host popped has
+	 * closed — whether a file was chosen or the dialog was cancelled. The page greys itself out
+	 * from the moment it issues a dialog-opening command ({@link #CMD_CREATE_PROJECT},
+	 * {@link #CMD_OPEN_PROJECT}, {@link #CMD_CREATE_LIBRARY}, {@link #CMD_OPEN_LIBRARY},
+	 * {@link #CMD_ADD_MODEL}, {@link #CMD_ADD_PROJECT_MODEL_FROM_FILE}, {@link #CMD_EXPORT_GCODE})
+	 * and stays greyed until this arrives, because those commands' own responses can settle much
+	 * later (an import runs after the dialog has closed).
+	 */
+	public static final String PUSH_NATIVE_DIALOG_CLOSED = "window.__appBridge.onNativeDialogClosed";
 
 	/**
 	 * JS receiver for state updates from background work (Rule B-6). First production callers:
