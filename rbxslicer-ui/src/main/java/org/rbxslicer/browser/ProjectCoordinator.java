@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1827,24 +1828,7 @@ public class ProjectCoordinator extends APushCoordinator
 		ProjectSession session = target.session();
 		return session.call(project -> {
 			Path path = project.getProjectPath();
-			if (path == null)
-				throw new IllegalStateException("Save the project before printing it");
-			if (projectReader.readGcodeSettings(path).isEmpty())
-				throw new IllegalStateException("This project has not been sliced");
-
-			boolean stale;
-			try
-			{
-				PrintContext context = PrintContext.fromRegisteredPrinter(target.printer(), materialLibrary,
-						printingPreferences.isSafetyFeaturesEnabled());
-				stale = sliceWorkflow.isStale(project, path, context);
-			}
-			catch (IllegalStateException e)
-			{
-				stale = true;
-			}
-			if (stale)
-				throw new IllegalStateException("The slice is out of date — slice the project again before sending it");
+			requireFreshSlice(target, project, "printing", "sending");
 
 			// parsed (or cached) before the gcode is extracted for sending, so a failure here leaves no temp file
 			CachedPreview preview = previewFor(session, project);
@@ -1864,6 +1848,99 @@ public class ProjectCoordinator extends APushCoordinator
 				deleteExtractedQuietly(gcode);
 				throw e;
 			}
+		});
+	}
+
+	/**
+	 * Refuses a project that was never saved or sliced, or whose cached slice is out of date — the
+	 * same comparison the Preview banner makes ({@link SliceWorkflow#isStale}). Must run on the
+	 * project's thread.
+	 *
+	 * @param saveVerb  completes "Save the project before …" (e.g. {@code printing})
+	 * @param sliceVerb completes "slice the project again before …" (e.g. {@code sending})
+	 * @throws IllegalStateException if the project cannot be used
+	 */
+	private void requireFreshSlice(Target target, IProject project, String saveVerb, String sliceVerb)
+	{
+		Path path = project.getProjectPath();
+		if (path == null)
+			throw new IllegalStateException("Save the project before " + saveVerb + " it");
+		if (projectReader.readGcodeSettings(path).isEmpty())
+			throw new IllegalStateException("This project has not been sliced");
+
+		boolean stale;
+		try
+		{
+			PrintContext context = PrintContext.fromRegisteredPrinter(target.printer(), materialLibrary,
+					printingPreferences.isSafetyFeaturesEnabled());
+			stale = sliceWorkflow.isStale(project, path, context);
+		}
+		catch (IllegalStateException e)
+		{
+			// no head or definition to judge against right now — the cache can't be vouched for
+			stale = true;
+		}
+		if (stale)
+			throw new IllegalStateException("The slice is out of date — slice the project again before " + sliceVerb + " it");
+	}
+
+	/**
+	 * Where a G-code export dialog should start, resolved before it opens.
+	 *
+	 * @param projectId   the concrete project id — pass it back to {@link #exportGcode} so a project
+	 *                    switch while the dialog is open cannot redirect the export
+	 * @param projectName the project's display name
+	 * @param directory   the folder holding the project's {@code .rbxproj}
+	 */
+	record GcodeExportTarget(String projectId, String projectName, Path directory)
+	{
+	}
+
+	/**
+	 * Checks that a project has a fresh cached slice and says where to offer saving it.
+	 *
+	 * @param projectId a project's {@code ProjectSummary#getId()}, or {@code null} for the active project
+	 * @throws NoSuchElementException if there is no such project (or no active printer/project)
+	 * @throws IllegalStateException  if the project was never saved or sliced, or the slice is out of date
+	 */
+	GcodeExportTarget gcodeExportTarget(String projectId)
+	{
+		Target target = targetOf(projectId);
+		ProjectSession session = target.session();
+		return session.call(project -> {
+			requireFreshSlice(target, project, "exporting", "exporting");
+			Path directory = project.getProjectPath().toAbsolutePath().getParent();
+			return new GcodeExportTarget(session.getId(), project.getProjectName(), directory);
+		});
+	}
+
+	/**
+	 * Writes a project's cached, post-processed gcode to {@code destination}, byte for byte, replacing
+	 * any file there (the caller's dialog has already confirmed that). Re-checks the slice is fresh —
+	 * the project may have been edited while the dialog was open.
+	 *
+	 * @param projectId a project's {@code ProjectSummary#getId()} (see {@link GcodeExportTarget#projectId})
+	 * @throws NoSuchElementException if there is no such project
+	 * @throws IllegalStateException  if the project was never saved or sliced, or the slice is out of date
+	 * @throws UncheckedIOException   if the file cannot be written
+	 */
+	void exportGcode(String projectId, Path destination)
+	{
+		Target target = targetOf(projectId);
+		target.session().call(project -> {
+			requireFreshSlice(target, project, "exporting", "exporting");
+			Path gcode = projectReader.readGcode(project.getProjectPath())
+					.orElseThrow(() -> new IllegalStateException("This project has not been sliced"));
+			try
+			{
+				Files.move(gcode, destination, StandardCopyOption.REPLACE_EXISTING);
+			}
+			catch (IOException e)
+			{
+				deleteExtractedQuietly(gcode);
+				throw new UncheckedIOException(e);
+			}
+			return null;
 		});
 	}
 

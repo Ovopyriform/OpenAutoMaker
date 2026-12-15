@@ -70,6 +70,7 @@ import {
   CMD_SLICE_PROJECT,
   CMD_CANCEL_SLICE,
   CMD_SEND_TO_PRINTER,
+  CMD_EXPORT_GCODE,
   CMD_PAUSE_PRINT,
   CMD_RESUME_PRINT,
   CMD_CANCEL_PRINT,
@@ -606,6 +607,13 @@ export const bridge = {
    * @param {string} [projectId] a `ProjectSummary#id`
    */
   sendToPrinter: (projectId) => call(CMD_SEND_TO_PRINTER, projectId == null ? {} : { projectId }),
+  /**
+   * Saves a project's cached slice to a file the user picks (default: the active project). Rejects
+   * with message `cancelled` if the dialog is dismissed — see {@link CMD_EXPORT_GCODE}.
+   *
+   * @param {string} [projectId] a `ProjectSummary#id`
+   */
+  exportGcode: (projectId) => call(CMD_EXPORT_GCODE, projectId == null ? {} : { projectId }),
   /** Pauses the active printer's print — see {@link CMD_PAUSE_PRINT}. */
   pausePrint: () => call(CMD_PAUSE_PRINT, {}),
   /** Resumes the active printer's paused print — see {@link CMD_RESUME_PRINT}. */

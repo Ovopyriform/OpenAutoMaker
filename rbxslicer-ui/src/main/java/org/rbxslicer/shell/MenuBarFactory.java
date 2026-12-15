@@ -118,6 +118,7 @@ public final class MenuBarFactory
 		items.put("project.ungroup", statefulAction("project.ungroup", KeyEvent.VK_G, true, browserPanel));
 		items.put("project.arrange", statefulAction("project.arrange", null, false, browserPanel));
 		items.put("project.slice", statefulAction("project.slice", KeyEvent.VK_R, false, browserPanel));
+		items.put("project.exportGcode", statefulAction("project.exportGcode", KeyEvent.VK_E, false, browserPanel));
 
 		items.put("printer.add", pushAction("printer.add",
 			Messages.get("menu.printer.add"), null, browserPanel));
@@ -170,7 +171,8 @@ public final class MenuBarFactory
 			"view.materials", "view.heads", null, "view.prepare", "view.preview", "view.monitor", null,
 			"view.togglePrinters"));
 		bar.add(buildMenu(Messages.get("menu.project"), items, "project.addFromFile", "project.addFromLibrary",
-			null, "project.group", "project.ungroup", "project.arrange", null, "project.slice"));
+			null, "project.group", "project.ungroup", "project.arrange", null, "project.slice",
+			"project.exportGcode"));
 		bar.add(buildMenu(Messages.get("menu.printer"), items, "printer.add", null, "printer.send",
 			"printer.pause", "printer.resume", "printer.cancel"));
 		bar.add(mac ? buildWindowMenu(frame) : buildMenu(Messages.get("menu.help"), items, "help.about"));

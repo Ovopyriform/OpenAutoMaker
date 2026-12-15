@@ -61,7 +61,7 @@ class HeaderWriterGoldenTest
 
 	private static String normaliseTimestamp(String text)
 	{
-		return text.replaceAll("(?m)^; File post-processed by the CEL Tech Roboxiser on .*$",
+		return text.replaceAll("(?m)^; Roboxised by the rbxslicer post processor on .*$",
 				";<post-processed-on timestamp normalised out>");
 	}
 

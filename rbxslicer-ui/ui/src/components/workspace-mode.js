@@ -10,7 +10,7 @@ import '../design-system/icon-button.js';
 import '../design-system/status-dot.js';
 import { STATUS_LABEL } from './printer-card.js';
 import { setWorkspaceCommands, workspaceCommand } from '../state/workspace-commands.js';
-import { formatStarted, isLivePrint, jobProgress, printControls, sendBlockedReason } from './print-job.js';
+import { exportBlockedReason, formatStarted, isLivePrint, jobProgress, printControls, sendBlockedReason } from './print-job.js';
 import './project-list.js';
 import './add-printer-modal.js';
 import './add-project-modal.js';
@@ -60,10 +60,10 @@ import { cssColour } from '../design-system/css-colour.js';
  * it can't be; the card shows the transfer and then the print as a bar) and, while Monitor shows a
  * printing or paused printer, the strip is Pause/Resume and Cancel print. Prepare's Arrange is
  * live (`CMD_ARRANGE_PROJECT`; the host packs the models per the Settings > Print and Prepare > Arrange
- * preferences and the new placements arrive by push). The one remaining action, Save G-code, stays
- * permanently disabled with a `title` explaining why (Rule L-9's source guidance,
- * "never hide an unavailable action") — there is no bridge command to save g-code yet;
- * only the layout and copy are ported. The info bar likewise omits the design's per-view metrics (model count/size,
+ * preferences and the new placements arrive by push). Preview's Export G-code is live too
+ * (`CMD_EXPORT_GCODE`: a native save dialog, then the cached slice written byte for byte;
+ * `print-job.js#exportBlockedReason` says when it can't be, and the Project menu item follows the
+ * same rule). The info bar likewise omits the design's per-view metrics (model count/size,
  * layer count/weight) — nothing in `AppState` carries them, and fabricating them would be a lie on
  * screen. It names the active project (each row's own `active` flag — see `ProjectJson`), or `—`
  * when the printer has none active.
@@ -124,6 +124,7 @@ class WorkspaceMode extends LitElement {
     _slicesCancelling: { state: true },
     _printBusy: { state: true },
     _arrangeBusy: { state: true },
+    _exportBusy: { state: true },
   };
 
   static styles = css`
@@ -334,6 +335,7 @@ class WorkspaceMode extends LitElement {
     /** @type {boolean} a send / pause / resume / cancel command is out (one at a time) */
     this._printBusy = false;
     this._arrangeBusy = false;
+    this._exportBusy = false;
   }
 
   willUpdate(changed) {
@@ -396,6 +398,10 @@ class WorkspaceMode extends LitElement {
     const controls = printControls(printer);
     const canControl = (action) => controls?.action === action && !controls.actionDisabled && !this._printBusy;
     const command = (enabled, run) => ({ enabled: !!enabled, run });
+    // Available in Prepare and Preview alike (not Monitor): it acts on the cached slice, not the view.
+    const canExport = !monitorActive && !exportBlockedReason({
+      project, sliceStatus: state.sliceStatus, slicing, exporting: this._exportBusy,
+    });
 
     this.#commands = {
       'file.closeProject': command(project, () => this.#onProjectClose({ detail: { path: project.path } })),
@@ -408,6 +414,7 @@ class WorkspaceMode extends LitElement {
       'project.arrange': command(inPrepare && !this.#arrangeBlockedReason(project) && !this._arrangeBusy,
         () => this.#onArrangeClick()),
       'project.slice': command(canSlice, () => this.#onSliceClick(project)),
+      'project.exportGcode': command(canExport, () => this.#onExportClick(project)),
       'printer.send': command(!sendBlockedReason({
         project,
         printer,
@@ -718,6 +725,25 @@ class WorkspaceMode extends LitElement {
     }
   }
 
+  /** "Export G-code" click on `project`: the host asks where to save the cached slice and writes it.
+   *  A dismissed dialog rejects with `cancelled` — a silent no-op, as with `#createProject`. One
+   *  export at a time; a refusal (a slice that went stale while the dialog was open, a write
+   *  failure) shows in the action-error slot. */
+  async #onExportClick(project) {
+    if (!project || this._exportBusy) return;
+    this._actionError = '';
+    this._exportBusy = true;
+    try {
+      await bridge.exportGcode(project.id);
+    } catch (err) {
+      if (err.message === 'cancelled') return;
+      console.error('exportGcode failed:', err);
+      this._actionError = err.message;
+    } finally {
+      this._exportBusy = false;
+    }
+  }
+
   async #onSliceCancel(id) {
     this._slicesCancelling = new Set(this._slicesCancelling).add(id);
     try {
@@ -1010,9 +1036,9 @@ class WorkspaceMode extends LitElement {
 
   /** The tab bar's per-view action strip. Add model and Slice are live (see the class Javadoc), as
    *  is Preview's "Send to <printer>" (`print-job.js#sendBlockedReason` says when it can't be) and
-   *  Prepare's Arrange (`#arrangeBlockedReason`); Save G-code is always disabled with a `title`
-   *  explaining why (Rule L-9's source guidance, "never hides an unavailable action"): no bridge
-   *  command saves g-code yet. While
+   *  Prepare's Arrange (`#arrangeBlockedReason`), and Export G-code (`exportBlockedReason`, which
+   *  puts the reason in the disabled button's `title` — Rule L-9's "never hide an unavailable
+   *  action"). While
    *  Monitor shows a printer that is printing or paused, the strip is Pause/Resume and Cancel print
    *  (`App.jsx`'s `actions.monitor`); `App.jsx` renders no actions on the Monitor idle branch, so
    *  neither does this. */
@@ -1049,9 +1075,17 @@ class WorkspaceMode extends LitElement {
       sending: this._printBusy,
       slicing: !!state.slices?.[activeProject?.id],
     });
+    const exportBlocked = exportBlockedReason({
+      project: activeProject,
+      sliceStatus: state.sliceStatus,
+      slicing: !!state.slices?.[activeProject?.id],
+      exporting: this._exportBusy,
+    });
     return html`
-      <rbx-button variant="outlined" disabled title="Not built yet — nothing has been sliced">
-        Save G-code
+      <rbx-button variant="outlined" ?disabled=${!!exportBlocked}
+        title=${exportBlocked || 'Save the sliced G-code to a file'}
+        @click=${() => this.#onExportClick(activeProject)}>
+        Export G-code
       </rbx-button>
       <rbx-button variant="info" ?disabled=${!!sendBlocked}
         title=${sendBlocked || `Send the sliced project to ${activePrinter.name} and start printing`}

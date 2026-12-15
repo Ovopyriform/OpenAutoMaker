@@ -2044,6 +2044,76 @@ class ProjectCoordinatorTest
 	}
 
 	@Test
+	void exportGcode_writesTheCachedSliceByteForByteAndLeavesNoTemporaryCopy(@TempDir Path tempDir) throws Exception
+	{
+		Path rbxproj = Path.of("/tmp/a.rbxproj");
+		Path extracted = extractedSlice(tempDir, null);
+		byte[] expected = Files.readAllBytes(extracted);
+		givenASlicedProject(rbxproj, extracted, false);
+		Path destination = tempDir.resolve("out").resolve("My project.gcode");
+		Files.createDirectories(destination.getParent());
+		Files.writeString(destination, "an older export");
+
+		ProjectCoordinator.GcodeExportTarget target = coordinator.gcodeExportTarget(null);
+		// the export goes by the concrete id, so it still finds the project once the dialog is closed
+		when(projectManager.getSession(target.projectId())).thenReturn(sessionOf(project));
+		when(subsystem.registeredPrinters()).thenReturn(List.of(printer));
+		coordinator.exportGcode(target.projectId(), destination);
+
+		assertThat(target.projectName()).isEqualTo("My project");
+		assertThat(target.directory()).isEqualTo(rbxproj.toAbsolutePath().getParent());
+		assertThat(destination).hasBinaryContent(expected);
+		assertThat(extracted).as("the extracted copy was moved, not left behind").doesNotExist();
+	}
+
+	@Test
+	void exportGcode_ofAStaleSlice_isRefusedBeforeAnythingIsWritten(@TempDir Path tempDir) throws Exception
+	{
+		Path rbxproj = Path.of("/tmp/a.rbxproj");
+		givenASlicedProject(rbxproj, extractedSlice(tempDir, null), true);
+		Path destination = tempDir.resolve("out.gcode");
+
+		assertThatThrownBy(() -> coordinator.gcodeExportTarget(null))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("out of date");
+		assertThatThrownBy(() -> coordinator.exportGcode(null, destination))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("out of date");
+		assertThat(destination).doesNotExist();
+		verify(projectReader, never()).readGcode(any());
+	}
+
+	@Test
+	void exportGcode_ofAProjectThatWasNeverSliced_isRefused()
+	{
+		Path rbxproj = Path.of("/tmp/a.rbxproj");
+		givenSavedActiveProject(rbxproj);
+		when(projectReader.readGcodeSettings(rbxproj)).thenReturn(Optional.empty());
+
+		assertThatThrownBy(() -> coordinator.gcodeExportTarget(null))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("not been sliced");
+	}
+
+	@Test
+	void exportGcode_ofAProjectThatWasNeverSaved_isRefused()
+	{
+		givenSavedActiveProject(null);
+
+		assertThatThrownBy(() -> coordinator.gcodeExportTarget(null))
+				.isInstanceOf(IllegalStateException.class).hasMessageContaining("Save the project");
+	}
+
+	@Test
+	void exportGcode_toAnUnwritableDestination_failsAndDeletesTheExtractedCopy(@TempDir Path tempDir) throws Exception
+	{
+		Path rbxproj = Path.of("/tmp/a.rbxproj");
+		Path extracted = extractedSlice(tempDir, null);
+		givenASlicedProject(rbxproj, extracted, false);
+
+		assertThatThrownBy(() -> coordinator.exportGcode(null, tempDir.resolve("missing-folder").resolve("x.gcode")))
+				.isInstanceOf(java.io.UncheckedIOException.class);
+		assertThat(extracted).doesNotExist();
+	}
+
+	@Test
 	void printableSlice_withAnUnexpandedMacroLine_isRefusedAndLeavesNoFileBehind(@TempDir Path tempDir) throws Exception
 	{
 		Path rbxproj = Path.of("/tmp/a.rbxproj");

@@ -66,10 +66,33 @@ class MenuBarFactoryTest
 	void anItemThatNeedsPageContext_followsItsActionsEnabledState()
 	{
 		AppMenus menus = MenuBarFactory.build(window, panel, false);
-		JMenuItem slice = menus.bar().getMenu(3).getItem(menus.bar().getMenu(3).getItemCount() - 1);
+		JMenuItem slice = projectItem(menus, "Slice");
 
 		assertThat(slice.isEnabled()).isFalse();
 		menus.items().get("project.slice").setEnabled(true);
 		assertThat(slice.isEnabled()).isTrue();
+	}
+
+	@Test
+	void projectMenuOffersExportGcode_disabledUntilThePageSaysASliceIsReady()
+	{
+		AppMenus menus = MenuBarFactory.build(window, panel, false);
+		JMenuItem export = projectItem(menus, "Export G-code…");
+
+		assertThat(export.isEnabled()).isFalse();
+		menus.items().get("project.exportGcode").setEnabled(true);
+		assertThat(export.isEnabled()).isTrue();
+	}
+
+	private static JMenuItem projectItem(AppMenus menus, String label)
+	{
+		JMenu project = menus.bar().getMenu(3);
+		for (int i = 0; i < project.getItemCount(); i++)
+		{
+			JMenuItem item = project.getItem(i);
+			if (item != null && label.equals(item.getText()))
+				return item;
+		}
+		throw new AssertionError("No Project menu item " + label);
 	}
 }

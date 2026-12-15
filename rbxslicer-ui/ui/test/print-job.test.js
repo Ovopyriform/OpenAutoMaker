@@ -8,7 +8,7 @@
 
 import { expect } from '@open-wc/testing';
 import {
-  formatEta, formatSpan, formatStarted, isLivePrint, jobProgress, jobTimes, printControls, printPercent, sendBlockedReason,
+  exportBlockedReason, formatEta, formatSpan, formatStarted, isLivePrint, jobProgress, jobTimes, printControls, printPercent, sendBlockedReason,
 } from '../src/components/print-job.js';
 
 const PROJECT = { state: 'saved' };
@@ -38,7 +38,7 @@ describe('sendBlockedReason', () => {
     const virtual = { ...PRINTER, name: 'Bench', connectionType: 'VIRTUAL' };
 
     expect(sendBlockedReason({ ...READY, printer: virtual }))
-      .to.equal('Bench is a virtual printer. Save the G-code and send it to a physical printer instead.');
+      .to.equal('Bench is a virtual printer. Export the G-code and send it to a physical printer instead.');
   });
 
   it('refuses while a send is out or a job is already on the printer', () => {
@@ -49,6 +49,29 @@ describe('sendBlockedReason', () => {
   it('names the printer\'s state when it is not idle', () => {
     for (const [status, text] of [['printing', 'printing'], ['paused', 'paused'], ['heating', 'heating'], ['offline', 'offline']])
       expect(sendBlockedReason({ ...READY, printer: { ...PRINTER, status } })).to.equal(`RBX01 is ${text}`);
+  });
+});
+
+describe('exportBlockedReason', () => {
+  const EXPORTABLE = { project: PROJECT, sliceStatus: FRESH, slicing: false, exporting: false };
+
+  it('is empty for a saved project with an up-to-date slice — whatever printer it is for', () => {
+    expect(exportBlockedReason(EXPORTABLE)).to.equal('');
+  });
+
+  it('asks for what is missing, in the order the user would fix it', () => {
+    expect(exportBlockedReason({ ...EXPORTABLE, project: null })).to.contain('saved project');
+    expect(exportBlockedReason({ ...EXPORTABLE, project: { state: 'unsaved' } })).to.contain('saved project');
+    expect(exportBlockedReason({ ...EXPORTABLE, sliceStatus: null })).to.equal('Slice the project first');
+    expect(exportBlockedReason({ ...EXPORTABLE, sliceStatus: { slicedAt: 't', stale: true } })).to.contain('out of date');
+  });
+
+  it('refuses while the project is being sliced — its cached slice is about to be replaced', () => {
+    expect(exportBlockedReason({ ...EXPORTABLE, slicing: true })).to.equal('This project is being sliced');
+  });
+
+  it('refuses a second export while one is under way', () => {
+    expect(exportBlockedReason({ ...EXPORTABLE, exporting: true })).to.equal('Exporting…');
   });
 });
 

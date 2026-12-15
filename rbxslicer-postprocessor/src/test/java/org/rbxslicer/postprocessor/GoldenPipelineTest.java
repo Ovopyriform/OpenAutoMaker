@@ -52,7 +52,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class GoldenPipelineTest
 {
 	private static final Pattern HEADER_TIMESTAMP =
-			Pattern.compile("(?m)^; File post-processed by the CEL Tech Roboxiser on .*$");
+			Pattern.compile("(?m)^; Roboxised by the rbxslicer post processor on .*$");
 	private static final String[] FIXTURES = {"complexTest", "curaTwoObjects", "cura_2_colour_dice"};
 
 	@TestFactory

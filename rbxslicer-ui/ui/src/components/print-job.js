@@ -29,12 +29,33 @@ export function sendBlockedReason({ project, printer, sliceStatus, printJob, sen
   if (!printer) return 'Select a printer first';
   // The design's copy: a virtual printer slices but has no hardware to print on.
   if (printer.connectionType === 'VIRTUAL')
-    return `${printer.name} is a virtual printer. Save the G-code and send it to a physical printer instead.`;
+    return `${printer.name} is a virtual printer. Export the G-code and send it to a physical printer instead.`;
   if (!sliceStatus) return 'Slice the project first';
   if (sliceStatus.stale) return 'The slice is out of date — slice the project again first';
   if (sending) return 'Sending…';
   if (printJob) return `${printer.name} is already being sent a job`;
   if (printer.status !== 'idle') return `${printer.name} is ${(STATUS_LABEL[printer.status] || printer.status).toLowerCase()}`;
+  return '';
+}
+
+/**
+ * Why a project's slice can't be exported to a file right now, or `''` when it can — the "Export
+ * G-code" button's disabled title and the Project menu item's availability. Java checks again (the
+ * project may change while the dialog is open).
+ *
+ * @param {Object} s
+ * @param {?{state: string}} s.project the active project
+ * @param {?{stale: boolean}} s.sliceStatus `null` when the project has no cached slice
+ * @param {boolean} [s.slicing] whether the project is being sliced right now
+ * @param {boolean} [s.exporting] whether an export is already under way
+ * @returns {string}
+ */
+export function exportBlockedReason({ project, sliceStatus, slicing, exporting }) {
+  if (project?.state !== 'saved') return 'Select or create a saved project first';
+  if (slicing) return 'This project is being sliced';
+  if (!sliceStatus) return 'Slice the project first';
+  if (sliceStatus.stale) return 'The slice is out of date — slice the project again first';
+  if (exporting) return 'Exporting…';
   return '';
 }
 

@@ -79,6 +79,9 @@ import org.rbxslicer.project.RbxprojFile;
 public class AppBridge extends CefMessageRouterHandlerAdapter
 {
 	private static final Logger LOGGER = LogManager.getLogger();
+
+	/** What an exported slice's file name ends in. */
+	private static final String GCODE_EXTENSION = ".gcode";
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
 	private final Frame ownerFrame;
@@ -294,6 +297,7 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 				case BridgeContract.CMD_SLICE_PROJECT -> handleSliceProject(msg, callback);
 				case BridgeContract.CMD_CANCEL_SLICE -> handleCancelSlice(msg, callback);
 				case BridgeContract.CMD_SEND_TO_PRINTER -> handleSendToPrinter(msg, callback);
+				case BridgeContract.CMD_EXPORT_GCODE -> handleExportGcode(msg, callback);
 				case BridgeContract.CMD_PAUSE_PRINT -> handlePausePrint(callback);
 				case BridgeContract.CMD_RESUME_PRINT -> handleResumePrint(callback);
 				case BridgeContract.CMD_CANCEL_PRINT -> handleCancelPrint(callback);
@@ -2303,6 +2307,56 @@ public class AppBridge extends CefMessageRouterHandlerAdapter
 			{
 				failFromException(callback, "sendToPrinter", e);
 			}
+		});
+	}
+
+	/**
+	 * Saves a project's slice to a file the user picks. See {@link BridgeContract#CMD_EXPORT_GCODE}.
+	 * Three phases, so that nothing slow runs on the EDT or the CEF thread and a project that can't be
+	 * exported is refused before a dialog is shown: check the project on {@code printerIo}, ask for a
+	 * file on the EDT (Rule B-4), then write it on {@code printerIo}. The concrete project id from the
+	 * first phase is used for the last, so switching projects while the dialog is open exports the
+	 * project the user asked about. {@code .gcode} is appended here because
+	 * {@link FileDialog#setFilenameFilter} has no effect in SAVE mode on at least macOS.
+	 */
+	public void handleExportGcode(JsonNode msg, CefQueryCallback callback)
+	{
+		String requestedId = projectIdOf(msg);
+		printerIo.submit(() ->
+		{
+			ProjectCoordinator.GcodeExportTarget target;
+			try
+			{
+				target = projectCoordinator.gcodeExportTarget(requestedId);
+			}
+			catch (RuntimeException e)
+			{
+				failFromException(callback, "exportGcode", e);
+				return;
+			}
+
+			SwingUtilities.invokeLater(() -> {
+				FileDialog dialog = new FileDialog(ownerFrame, "Export G-code", FileDialog.SAVE);
+				dialog.setDirectory(target.directory().toString());
+				dialog.setFile(target.projectName() + GCODE_EXTENSION);
+				dialog.setVisible(true);
+				String fileName = dialog.getFile();
+				if (fileName == null)
+				{
+					callback.failure(0, "cancelled");
+					return;
+				}
+
+				String named = fileName.toLowerCase(java.util.Locale.ROOT).endsWith(GCODE_EXTENSION)
+					? fileName
+					: fileName + GCODE_EXTENSION;
+				Path destination = Path.of(dialog.getDirectory(), named);
+				submitPrinterIo(callback, "exportGcode to '" + destination + "'", () ->
+				{
+					projectCoordinator.exportGcode(target.projectId(), destination);
+					return "{}";
+				});
+			});
 		});
 	}
 

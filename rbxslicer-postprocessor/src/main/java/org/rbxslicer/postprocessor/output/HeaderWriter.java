@@ -63,7 +63,7 @@ public class HeaderWriter
 		try
 		{
 			writer.writeOutput(";###############################################################################\n");
-			writer.writeOutput("; File post-processed by the CEL Tech Roboxiser on "
+			writer.writeOutput("; Roboxised by the rbxslicer post processor on "
 					+ TIMESTAMP_FORMAT.format(clock.get()) + "\n");
 			writer.writeOutput("; " + "\n");
 

@@ -14,7 +14,7 @@
  *
  * @type {number}
  */
-export const BRIDGE_VERSION = 64;
+export const BRIDGE_VERSION = 65;
 
 // ── Command names — keep in sync with BridgeContract.java ─────────────────
 
@@ -664,6 +664,19 @@ export const CMD_CANCEL_SLICE = 'cancelSlice';
  * @type {string}
  */
 export const CMD_SEND_TO_PRINTER = 'sendToPrinter';
+
+/**
+ * Saves a project's cached slice (the post-processed gcode) to a file the user picks. Payload:
+ * `{projectId?}` (default the active project). Refuses first, before any dialog, with 404 (no such
+ * project) or 409 (never saved or sliced, or the slice is out of date); otherwise pops a native
+ * SAVE-mode dialog starting in the project's folder as `<project name>.gcode` (`.gcode` is appended
+ * if the typed name doesn't end in it), then writes the slice byte for byte, replacing any file
+ * there. Rejects with message `cancelled` if the dialog is dismissed — not an error — and 409 if the
+ * project was edited while it was open. Resolves with {}.
+ *
+ * @type {string}
+ */
+export const CMD_EXPORT_GCODE = 'exportGcode';
 
 /**
  * Pauses the **active** printer's running print. Payload: {}. Rejects 404 (no printer is active)

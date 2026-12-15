@@ -251,6 +251,42 @@ describe('app-root', () => {
       expect(commands).not.to.include('sliceProject');
     });
 
+    describe('Project > Export G-code', () => {
+      const exportEnabled = () => !!workspaceCommand('project.exportGcode')?.enabled;
+
+      it('is available in Prepare and in Preview when the project has an up-to-date slice', async () => {
+        const { shell } = await mount(sliced(false));
+        expect(exportEnabled()).to.equal(true);
+        await show(shell, 'preview');
+        expect(exportEnabled()).to.equal(true);
+      });
+
+      it('exports the active project when chosen from the menu', async () => {
+        await mount(sliced(false));
+        window.__appBridge.onMenuAction('project.exportGcode');
+        expect(commands).to.include('exportGcode');
+      });
+
+      it('is unavailable when the slice is out of date, missing, or the project is being sliced', async () => {
+        await mount(sliced(true));
+        expect(exportEnabled()).to.equal(false);
+        window.__appBridge.onMenuAction('project.exportGcode');
+        expect(commands).not.to.include('exportGcode');
+
+        await mount(state([{ present: true }]));
+        expect(exportEnabled()).to.equal(false);
+
+        await mount({ ...sliced(false), slices: { j1: { phase: 'SLICING', progress: 0.2 } } });
+        expect(exportEnabled()).to.equal(false);
+      });
+
+      it('is unavailable while Monitor is showing', async () => {
+        const { shell } = await mount(sliced(false));
+        await show(shell, 'monitor');
+        expect(exportEnabled()).to.equal(false);
+      });
+    });
+
     it('offers no Project commands while Monitor is showing', async () => {
       const { shell } = await mount(sliced(true));
       await show(shell, 'monitor');

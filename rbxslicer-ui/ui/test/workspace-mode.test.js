@@ -30,6 +30,10 @@ let arrangeResult = { placed: 1, unplaced: [] };
  *  resolves to succeed or rejects (its message becomes the 409's) to refuse. */
 let sendResult = null;
 
+/** What `exportGcode` answers with: `null` succeeds at once; a function returns a promise that
+ *  resolves to succeed or rejects (its message becomes the failure's — `cancelled` is the dismissed dialog). */
+let exportResult = null;
+
 const DISCOVERY_STATE = { scanning: true, roots: [], discoveredPrinters: [] };
 
 /** @param {{code: number, message: string}} [failure] set to make every command fail instead */
@@ -79,6 +83,10 @@ function installMock(failure) {
       case 'sendToPrinter':
         Promise.resolve(typeof sendResult === 'function' ? sendResult() : null)
           .then(() => onSuccess('{}'), (e) => onFailure(409, e.message));
+        return;
+      case 'exportGcode':
+        Promise.resolve(typeof exportResult === 'function' ? exportResult() : null)
+          .then(() => onSuccess('{}'), (e) => onFailure(e.message === 'cancelled' ? 0 : 409, e.message));
         return;
       case 'pausePrint':
       case 'resumePrint':
@@ -1760,7 +1768,7 @@ describe('workspace-mode', () => {
       const el = await fixture(html`<workspace-mode></workspace-mode>`);
       el.appState.update({
         printers: [USB], activePrinterId: '0001', projects: [PROJECT], sliceStatus: FRESH,
-        projectModels: [{ index: 0, name: 'part' }], ...patch,
+        projectModels: [{ index: 0, name: 'part' }], slices: {}, ...patch,
       });
       await el.updateComplete;
       el.shadowRoot.querySelector('.tabs-bar rbx-tabs').dispatchEvent(new CustomEvent('tab-change', {
@@ -1819,7 +1827,96 @@ describe('workspace-mode', () => {
 
       expect(sendButton(el).disabled).to.be.true;
       expect(sendButton(el).title).to.equal(
-        'Bench is a virtual printer. Save the G-code and send it to a physical printer instead.');
+        'Bench is a virtual printer. Export the G-code and send it to a physical printer instead.');
+    });
+
+    describe('Export G-code', () => {
+      const exportButton = (el) => [...el.shadowRoot.querySelectorAll('.actions rbx-button')]
+        .find((b) => b.textContent.trim() === 'Export G-code');
+
+      beforeEach(() => { exportResult = null; });
+
+      it('replaces the old disabled Save G-code button', async () => {
+        const el = await onPreview();
+
+        expect(exportButton(el)).to.exist;
+        expect([...el.shadowRoot.querySelectorAll('.actions rbx-button')]
+          .some((b) => b.textContent.includes('Save G-code'))).to.be.false;
+      });
+
+      it('is enabled for a fresh slice and exports the active project', async () => {
+        const el = await onPreview();
+
+        expect(exportButton(el).disabled).to.be.false;
+        exportButton(el).click();
+        await settle();
+
+        const exported = calls.find((c) => c.command === 'exportGcode');
+        expect(exported.payload).to.deep.equal({ projectId: 'p1' });
+      });
+
+      it('is available for a virtual printer — the one place its slice can be taken from', async () => {
+        const el = await onPreview({ printers: [{ ...USB, identity: 'VP1', name: 'Bench', connectionType: 'VIRTUAL' }],
+          activePrinterId: 'VP1' });
+
+        expect(exportButton(el).disabled).to.be.false;
+      });
+
+      it('explains, as its title, why it cannot export', async () => {
+        let el = await onPreview({ sliceStatus: null });
+        expect(exportButton(el).disabled).to.be.true;
+        expect(exportButton(el).title).to.equal('Slice the project first');
+
+        el = await onPreview({ sliceStatus: { slicedAt: 't1', stale: true } });
+        expect(exportButton(el).disabled).to.be.true;
+        expect(exportButton(el).title).to.contain('out of date');
+
+        el = await onPreview({ slices: { p1: { phase: 'SLICING', progress: 0.5 } } });
+        expect(exportButton(el).disabled).to.be.true;
+        expect(exportButton(el).title).to.equal('This project is being sliced');
+      });
+
+      it('says nothing when the user dismisses the save dialog', async () => {
+        exportResult = () => Promise.reject(new Error('cancelled'));
+        const el = await onPreview();
+
+        exportButton(el).click();
+        await settle();
+        await el.updateComplete;
+
+        expect(el.shadowRoot.querySelector('.action-error')).to.not.exist;
+        expect(exportButton(el).disabled).to.be.false;
+      });
+
+      it('shows a refusal under the tab bar and lets the user try again', async () => {
+        exportResult = () => Promise.reject(new Error('The slice is out of date — slice the project again before exporting it'));
+        const el = await onPreview();
+
+        exportButton(el).click();
+        await settle();
+        await el.updateComplete;
+
+        expect(el.shadowRoot.querySelector('.action-error').textContent).to.contain('before exporting it');
+        expect(exportButton(el).disabled).to.be.false;
+      });
+
+      it('holds the button while a save dialog is open, so a second click cannot start another', async () => {
+        let release;
+        exportResult = () => new Promise((r) => { release = r; });
+        const el = await onPreview();
+
+        exportButton(el).click();
+        await el.updateComplete;
+        expect(exportButton(el).disabled).to.be.true;
+        exportButton(el).click();
+        await settle();
+        expect(calls.filter((c) => c.command === 'exportGcode')).to.have.length(1);
+
+        release();
+        await settle();
+        await el.updateComplete;
+        expect(exportButton(el).disabled).to.be.false;
+      });
     });
 
     it('shows a refusal under the tab bar and lets the user try again', async () => {

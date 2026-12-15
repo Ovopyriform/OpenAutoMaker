@@ -19,7 +19,7 @@ public final class BridgeContract
 	 * Bridge protocol version. Increment whenever command names or payload
 	 * shapes change in a backwards-incompatible way (Rule B-7).
 	 */
-	public static final int VERSION = 64;
+	public static final int VERSION = 65;
 
 	// -------------------------------------------------------------------------
 	// Command names — keep in sync with bridge-contract.js
@@ -650,6 +650,17 @@ public final class BridgeContract
 	 * already being sent to it, the transfer failed, or the transfer was cancelled meanwhile.
 	 */
 	public static final String CMD_SEND_TO_PRINTER = "sendToPrinter";
+
+	/**
+	 * Saves a project's cached slice (the post-processed gcode) to a file the user picks. Payload:
+	 * {@code {projectId?}} (default the active project). Refuses first, before any dialog, with 404 if
+	 * there is no such project and 409 if it was never saved or sliced or its slice is out of date;
+	 * otherwise pops a native SAVE-mode dialog starting in the project's folder as
+	 * {@code <project name>.gcode} (appending {@code .gcode} if the typed name doesn't end in it), then writes the slice byte for byte, replacing any file there. Rejects with message
+	 * {@code cancelled} if the dialog is dismissed, and re-checks the slice afterwards (409) since the
+	 * project may have been edited meanwhile. Responds {@code {} }.
+	 */
+	public static final String CMD_EXPORT_GCODE = "exportGcode";
 
 	/**
 	 * Pauses the <b>active</b> printer's running print. Payload: {@code {} }. Fails with 404 if no
